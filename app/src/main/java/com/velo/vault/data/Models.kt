@@ -41,7 +41,7 @@ data class DocumentEntity(
 
 @Entity(
     tableName = "chunks",
-    indices = [androidx.room.Index(value = ["documentId"])]
+    indices = [androidx.room.Index(value = ["document_id"])]
 )
 data class ChunkEntity(
     @PrimaryKey val id: String,
@@ -55,7 +55,7 @@ data class ChunkEntity(
 
 @Entity(
     tableName = "pages",
-    indices = [androidx.room.Index(value = ["documentId", "pageIndex"], unique = true)]
+    indices = [androidx.room.Index(value = ["document_id", "page_index"], unique = true)]
 )
 data class PageEntity(
     @PrimaryKey val id: String,
