@@ -149,7 +149,7 @@ class LiquidShaderView(context: Context, private val edge: Boolean = false) : Vi
         super.onDraw(canvas)
         val shader = runtimeShader
         if (shader != null) {
-            shader.setFloat2Uniform("u_resolution", width.toFloat(), height.toFloat())
+            shader.setFloatUniform("u_resolution", width.toFloat(), height.toFloat())
             shader.setFloatUniform("u_time", time)
             shader.setFloatUniform("u_progress", progress)
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shaderPaint)

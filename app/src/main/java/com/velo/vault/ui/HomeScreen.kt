@@ -4,7 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.activity.result.contract.StartIntentSenderForResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,12 +66,14 @@ fun HomeScreen(
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var cameraFile by remember { mutableStateOf<File?>(null) }
 
-    val scannerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(StartIntentSenderForResult()) { result ->
+    val scannerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { activityResult ->
         viewModel.externalActivityClosed()
-        if (result.resultCode == Activity.RESULT_OK) {
+        if (activityResult.resultCode == Activity.RESULT_OK) {
             try {
-                val scanned = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
-                val uris = scanned.getPages().map { it.getImageUri() }
+                val scanned = activityResult.data?.let { intent ->
+                    GmsDocumentScanningResult.fromActivityResultIntent(intent)
+                }
+                val uris = scanned?.pages.orEmpty().mapNotNull { it.imageUri }
                 if (uris.isEmpty()) viewModel.scannerFailed("No pages were returned")
                 else viewModel.beginCapture(uris)
             } catch (error: Exception) {
