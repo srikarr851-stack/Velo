@@ -1,6 +1,8 @@
 package com.velo.vault.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.vault.AppViewModel
-import com.velo.vault.data.CaptureDraft
+import com.velo.vault.CaptureDraft
 import com.velo.vault.data.DateAmountParser
 import com.velo.vault.data.DocumentCategory
 
@@ -66,13 +68,13 @@ private fun CaptureLoading(progress: Float, error: String?) {
             color = VeloMuted,
             style = MaterialTheme.typography.bodyMedium
         )
-        androidx.compose.foundation.layout.Box(
+        Box(
             Modifier.fillMaxWidth().padding(top = 28.dp).height(4.dp)
-                .androidx.compose.foundation.background(VeloHairline)
+                .background(VeloHairline)
         ) {
-            androidx.compose.foundation.layout.Box(
+            Box(
                 Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(4.dp)
-                    .androidx.compose.foundation.background(VeloCyan)
+                    .background(VeloCyan)
             )
         }
         Text("${(progress * 100).toInt()}% of pages processed", Modifier.padding(top = 12.dp), color = VeloCyan, style = MaterialTheme.typography.labelMedium)

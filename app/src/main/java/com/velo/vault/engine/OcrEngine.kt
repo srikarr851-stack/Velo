@@ -30,8 +30,8 @@ class OcrEngine(context: Context) {
         }
         val lines = LinkedHashSet<String>()
         fun collect(result: com.google.mlkit.vision.text.Text?) {
-            result?.getBlocks()?.forEach { block ->
-                block.getLines().forEach { line ->
+            result?.getTextBlocks()?.forEach { block: com.google.mlkit.vision.text.Text.TextBlock ->
+                block.getLines().forEach { line: com.google.mlkit.vision.text.Text.Line ->
                     if (line.getText().isNotBlank()) lines += line.getText().trim()
                 }
             }
