@@ -31,7 +31,7 @@ enum class VeloHaptic { Unlock, Save, Delete, Error }
 
 val LocalVeloMotion = staticCompositionLocalOf<VeloMotionController?> { null }
 
-class VeloMotionController(settings: VaultSettings) {
+class VeloMotionController(private val settings: VaultSettings) {
     var attachView: View? = null
     val reduced: Boolean get() = settings.reducedMotion
     val intensity: Float get() = settings.effectsIntensity.coerceIn(0f, 1f)

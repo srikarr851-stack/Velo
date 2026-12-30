@@ -35,9 +35,10 @@ import kotlinx.coroutines.delay
 fun SearchScreen(viewModel: AppViewModel, onBack: () -> Unit, onOpenDocument: (String) -> Unit) {
     val uiState by viewModel.state.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf(uiState.searchQuery) }
-    val rise = remember { Animatable(if (LocalVeloSettings.current.reducedMotion) 1f else 0f) }
+    val reducedMotion = LocalVeloSettings.current.reducedMotion
+    val rise = remember { Animatable(if (reducedMotion) 1f else 0f) }
     LaunchedEffect(Unit) {
-        if (!LocalVeloSettings.current.reducedMotion) rise.animateTo(1f, MotionTokens.gentle)
+        if (!reducedMotion) rise.animateTo(1f, MotionTokens.gentle)
     }
     LaunchedEffect(query) {
         delay(300)

@@ -129,8 +129,9 @@ fun HomeScreen(
         cameraLauncher.launch(uri)
     }
 
+    val selectedCategory = category
     val filtered = uiState.documents
-        .filter { category == null || it.category == category.label }
+        .filter { selectedCategory == null || it.category == selectedCategory.label }
         .sortedWith(
             compareBy<DocumentEntity> { !it.pinned }
                 .thenByDescending { if (newestFirst) it.updatedAt else -it.updatedAt }
