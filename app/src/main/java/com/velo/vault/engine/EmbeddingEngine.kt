@@ -38,7 +38,7 @@ class EmbeddingEngine(context: Context) {
 
     suspend fun embed(text: String): FloatArray = withContext(Dispatchers.Default) {
         if (text.isBlank()) return@withContext FloatArray(0)
-        client().embed(text).embeddingResult().embeddings().first().floatArray()
+        client().embed(text).embeddingResult().embeddings().first().floatEmbedding()
     }
 
     val modelId: String = EmbeddingEngineIds.USE

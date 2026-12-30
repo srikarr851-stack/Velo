@@ -121,7 +121,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun biometricAvailable(): Boolean = try {
-        BiometricManager.from(app).canAuthenticate(BiometricManager.BIOMETRIC_STRONG) ==
+        BiometricManager.from(app).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) ==
             BiometricManager.BIOMETRIC_SUCCESS
     } catch (_: Exception) {
         false

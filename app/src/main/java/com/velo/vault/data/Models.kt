@@ -4,7 +4,6 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Fts4
 import androidx.room.PrimaryKey
-import androidx.room.Unindexed
 
 /** The category is stored as a stable string so old vaults remain readable. */
 enum class DocumentCategory(val label: String) {

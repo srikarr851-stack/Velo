@@ -1,7 +1,7 @@
 package com.velo.vault.engine
 
 import com.google.mlkit.genai.common.FeatureStatus
-import com.google.mlkit.genai.prompt.DownloadStatus
+import com.google.mlkit.genai.common.DownloadStatus
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import com.velo.vault.data.AiUiState
@@ -49,22 +49,23 @@ class GeminiNanoEngine {
     suspend fun downloadIfNeeded(): AiUiState = withContext(Dispatchers.IO) {
         try {
             if (client().checkStatus() != FeatureStatus.DOWNLOADABLE) return@withContext check()
+            var outcome: AiUiState? = null
             client().download().collect { status ->
                 when (status) {
                     is DownloadStatus.DownloadStarted -> Unit
                     is DownloadStatus.DownloadProgress -> Unit
-                    is DownloadStatus.DownloadCompleted -> return@withContext AiUiState(
+                    DownloadStatus.DownloadCompleted -> outcome = AiUiState(
                         status = "Gemini Nano is ready on this device.",
                         available = true
                     )
-                    is DownloadStatus.DownloadFailed -> return@withContext AiUiState(
+                    is DownloadStatus.DownloadFailed -> outcome = AiUiState(
                         status = "Gemini Nano download failed; semantic search still works.",
                         available = false,
                         error = status.e.message
                     )
                 }
             }
-            check()
+            return@withContext outcome ?: check()
         } catch (error: Exception) {
             AiUiState(
                 status = "Gemini Nano download failed; semantic search still works.",
