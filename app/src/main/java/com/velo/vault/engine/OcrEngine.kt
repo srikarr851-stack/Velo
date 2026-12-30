@@ -30,16 +30,16 @@ class OcrEngine(context: Context) {
         }
         val lines = LinkedHashSet<String>()
         fun collect(result: com.google.mlkit.vision.text.Text?) {
-            result?.blocks?.forEach { block ->
-                block.lines.forEach { line ->
-                    if (line.text.isNotBlank()) lines += line.text.trim()
+            result?.getBlocks()?.forEach { block ->
+                block.getLines().forEach { line ->
+                    if (line.getText().isNotBlank()) lines += line.getText().trim()
                 }
             }
         }
         collect(latinResult)
         collect(devanagariResult)
         val text = lines.joinToString("\n")
-        if (text.isBlank() && latinResult.text.isBlank()) {
+        if (text.isBlank() && latinResult.getText().isBlank()) {
             throw IllegalStateException("No text was recognized on this page")
         }
         OcrPageResult(text, lines.toList())
