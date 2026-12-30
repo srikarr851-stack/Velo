@@ -66,10 +66,10 @@ data class PageEntity(
 )
 
 /** A standalone FTS4 table is kept in sync explicitly by VaultRepository. */
-@Fts4
+@Fts4(notIndexed = ["document_id"])
 @Entity(tableName = "document_fts")
 data class DocumentFts(
-    @Unindexed val documentId: String,
+    @ColumnInfo(name = "document_id") val documentId: String,
     val title: String,
     @ColumnInfo(name = "full_text") val fullText: String
 )
