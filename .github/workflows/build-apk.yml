@@ -33,7 +33,18 @@ jobs:
           sdkmanager 'platform-tools' 'platforms;android-36' 'build-tools;36.0.0'
 
       - name: Verify model, run unit tests, and assemble signed debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
+        shell: bash
+        run: |
+          set +e
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace > build-output.log 2>&1
+          STATUS=$?
+          if [ "$STATUS" -ne 0 ]; then
+            grep -E '(^e: |error:|FAILURE:|What went wrong|Could not|Compilation error|Execution failed)' build-output.log | head -100 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            tail -80 build-output.log
+          fi
+          exit "$STATUS"
 
       - name: Inspect final APK permissions
         shell: bash
