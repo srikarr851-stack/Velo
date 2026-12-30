@@ -1,3 +1,6 @@
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -117,22 +120,22 @@ tasks.register("downloadUseModel") {
         val output = useModelOutput.asFile
         if (!output.exists()) {
             output.parentFile.mkdirs()
-            val connection = java.net.URL(modelUrl).openConnection()
+            val connection = URL(modelUrl).openConnection()
             connection.connectTimeout = 30_000
             connection.readTimeout = 120_000
             val bytes = connection.getInputStream().use { it.readBytes() }
-            val actualSha256 = java.security.MessageDigest.getInstance("SHA-256")
+            val actualSha256 = MessageDigest.getInstance("SHA-256")
                 .digest(bytes)
-                .joinToString("") { "%02x".format(it) }
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
             check(actualSha256 == expectedSha256) {
                 "Universal Sentence Encoder checksum mismatch: $actualSha256"
             }
             output.writeBytes(bytes)
         }
         val existing = output.readBytes()
-        val actualSha256 = java.security.MessageDigest.getInstance("SHA-256")
+        val actualSha256 = MessageDigest.getInstance("SHA-256")
             .digest(existing)
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         check(actualSha256 == expectedSha256) {
             "Bundled Universal Sentence Encoder has an invalid checksum"
         }
