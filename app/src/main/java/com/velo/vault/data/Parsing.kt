@@ -77,7 +77,7 @@ object DateAmountParser {
     }
 
     private fun labelled(text: String, label: String): String? {
-        val regex = Regex("(?im)^\\s*$label\\s*[:-]\\s*(.+?)\\s*$")
+        val regex = Regex("(?im)^\\s*(?:$label)\\s*[:-]\\s*(.+?)\\s*$")
         return regex.find(text)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotBlank() }
     }
 

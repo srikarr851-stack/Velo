@@ -45,6 +45,9 @@ jobs:
             grep -A 25 -B 5 'What went wrong' build-output.log | while IFS= read -r line; do
               echo "::error::$line"
             done
+            if [ -d app/build/test-results/testDebugUnitTest ]; then
+              grep -R -E '<failure|<error' app/build/test-results/testDebugUnitTest 2>/dev/null | head -80 || true
+            fi
             tail -40 build-output.log
           fi
           exit "$STATUS"
