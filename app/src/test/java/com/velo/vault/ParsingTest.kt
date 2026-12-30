@@ -16,9 +16,9 @@ class ParsingTest {
     }
 
     @Test fun parsesIndianAmountsWithoutLosingDecimals() {
-        assertEquals(BigDecimal("1234.50"), DateAmountParser.findAmount("Total ₹1,234.50").value)
-        assertEquals(BigDecimal("2000"), DateAmountParser.findAmount("Rs. 2,000").value)
-        assertEquals(BigDecimal("42.75"), DateAmountParser.findAmount("INR 42.75").value)
+        assertEquals(BigDecimal("1234.50"), requireNotNull(DateAmountParser.findAmount("Total ₹1,234.50")).value)
+        assertEquals(BigDecimal("2000"), requireNotNull(DateAmountParser.findAmount("Rs. 2,000")).value)
+        assertEquals(BigDecimal("42.75"), requireNotNull(DateAmountParser.findAmount("INR 42.75")).value)
     }
 
     @Test fun calculatesOnlyExplicitWarrantyAndMarksItEstimated() {
