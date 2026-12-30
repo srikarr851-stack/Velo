@@ -1,0 +1,14 @@
+<resources>
+    <style name="Theme.Velo" parent="android:Theme.Material.NoActionBar">
+        <item name="android:fontFamily">@font/spacegrotesk_variable</item>
+        <item name="android:windowBackground">@color/velo_background</item>
+        <item name="android:colorAccent">@color/velo_cyan</item>
+        <item name="android:navigationBarColor">@color/velo_background</item>
+        <item name="android:statusBarColor">@color/velo_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/velo_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_velo</item>
+        <item name="android:windowSplashScreenBrandingImage">@null</item>
+    </style>
+</resources>

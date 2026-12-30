@@ -1,0 +1,13 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+/Downloads/
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+app/src/main/assets/universal_sentence_encoder.tflite
+*.pem
+*.key

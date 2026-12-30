@@ -1,0 +1,9 @@
+<resources>
+    <color name="velo_background">#09090B</color>
+    <color name="velo_surface">#141418</color>
+    <color name="velo_hairline">#26262E</color>
+    <color name="velo_text">#F2F2F5</color>
+    <color name="velo_cyan">#5CF2FF</color>
+    <color name="velo_violet">#A78BFA</color>
+    <color name="velo_rose">#FF4D7D</color>
+</resources>
