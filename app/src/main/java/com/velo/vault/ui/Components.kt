@@ -212,7 +212,11 @@ fun PageThumbnail(page: PageEntity?, viewModel: AppViewModel, modifier: Modifier
         bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = viewModel.readPage(page)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                try {
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                } finally {
+                    bytes.fill(0)
+                }
             }.getOrNull()
         }
     }

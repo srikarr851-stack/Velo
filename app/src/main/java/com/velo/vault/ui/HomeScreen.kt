@@ -92,7 +92,7 @@ fun HomeScreen(
         val uri = cameraUri
         val file = cameraFile
         if (success && uri != null) viewModel.beginCapture(listOf(uri), cleanupFiles = listOfNotNull(file))
-        else file?.delete()
+        else file?.let(viewModel::deleteCameraFile)
     }
 
     fun scan() {

@@ -239,10 +239,13 @@ private fun DetailContent(
                     viewModel.externalActivityOpened()
                     scope.launch(Dispatchers.IO) {
                         val file = viewModel.createShareFile(page)
-                        withContext(Dispatchers.Main) {
-                            shareFile(context, file)
-                            Handler(Looper.getMainLooper()).postDelayed({ viewModel.deleteShareFile(file) }, 60_000)
+                        try {
+                            withContext(Dispatchers.Main) { shareFile(context, file) }
+                        } catch (error: Exception) {
+                            viewModel.deleteShareFile(file)
+                            throw error
                         }
+                        Handler(Looper.getMainLooper()).postDelayed({ viewModel.deleteShareFile(file) }, 60_000)
                     }
                 },
                 accent = true,
@@ -270,7 +273,11 @@ private fun PageZoom(viewModel: AppViewModel, page: PageEntity?) {
         bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = viewModel.readPage(page)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                try {
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                } finally {
+                    bytes.fill(0)
+                }
             }.getOrNull()
         }
     }
@@ -305,7 +312,7 @@ private fun PageZoom(viewModel: AppViewModel, page: PageEntity?) {
 private fun shareFile(context: android.content.Context, file: File) {
     val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "image/jpeg"
+        type = if (file.name.endsWith(".pdf", ignoreCase = true)) "application/pdf" else "image/jpeg"
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

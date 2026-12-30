@@ -27,6 +27,7 @@ import com.velo.vault.engine.OcrEngine
 import com.velo.vault.engine.ScannerManager
 import com.velo.vault.security.PageStore
 import com.velo.vault.security.SecureStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -94,6 +95,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val state: StateFlow<VaultUiState> = _state
 
     private var vaultJob: Job? = null
+    private var detailJob: Job? = null
     private var captureJob: Job? = null
     private var searchJob: Job? = null
     private var aiAnswerJob: Job? = null
@@ -174,17 +176,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun relock() {
         vaultJob?.cancel()
         vaultJob = null
+        detailJob?.cancel()
+        captureJob?.cancel()
         searchJob?.cancel()
         aiAnswerJob?.cancel()
+        statusJob?.cancel()
+        lastDeleted = null
+        pageStore.cleanupTemporaryFiles()
         _state.update {
             it.copy(
                 unlocked = false,
+                loading = false,
                 documents = emptyList(),
                 chunks = emptyList(),
                 pages = emptyList(),
                 detail = null,
+                capture = null,
+                captureLoading = false,
+                captureError = null,
+                captureProgress = 0f,
                 searchHits = emptyList(),
-                ai = it.ai.copy(answer = null, citations = emptyList())
+                searchQuery = "",
+                searchLoading = false,
+                ai = it.ai.copy(downloading = false, answer = null, citations = emptyList(), error = null),
+                notice = null,
+                error = null,
+                backupBusy = false
             )
         }
     }
@@ -196,22 +213,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 coroutineScope {
                     launch {
                         repository.documents.collect { documents ->
-                            _state.update { it.copy(documents = documents, loading = false, error = null) }
+                            if (_state.value.unlocked) {
+                                _state.update { it.copy(documents = documents, loading = false, error = null) }
+                            }
                         }
                     }
                     launch {
-                        repository.chunks.collect { chunks -> _state.update { state -> state.copy(chunks = chunks) } }
+                        repository.chunks.collect { chunks ->
+                            if (_state.value.unlocked) _state.update { state -> state.copy(chunks = chunks) }
+                        }
                     }
                     launch {
-                        repository.pages.collect { pages -> _state.update { state -> state.copy(pages = pages) } }
+                        repository.pages.collect { pages ->
+                            if (_state.value.unlocked) _state.update { state -> state.copy(pages = pages) }
+                        }
                     }
                 }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Throwable) {
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        error = "The encrypted vault could not be opened: ${error.message ?: error.javaClass.simpleName}"
-                    )
+                if (_state.value.unlocked) {
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            error = "The encrypted vault could not be opened: ${error.message ?: error.javaClass.simpleName}"
+                        )
+                    }
                 }
             }
         }
@@ -352,7 +379,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(capture = draft, captureLoading = false, captureProgress = 1f)
             }
             } finally {
-                cleanupFiles.forEach { it.delete() }
+                cleanupFiles.forEach(pageStore::deleteCameraFile)
             }
         }
     }
@@ -429,16 +456,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadDetail(id: String) {
-        viewModelScope.launch {
+        detailJob?.cancel()
+        detailJob = viewModelScope.launch {
             try {
                 val document = repository.document(id)
                 if (document == null) {
-                    _state.update { it.copy(error = "This document is no longer in the vault.") }
+                    if (_state.value.unlocked) {
+                        _state.update { it.copy(error = "This document is no longer in the vault.") }
+                    }
                     return@launch
                 }
-                _state.update { it.copy(detail = DetailState(document, repository.pagesFor(id)), error = null) }
+                val pages = repository.pagesFor(id)
+                if (_state.value.unlocked) {
+                    _state.update { it.copy(detail = DetailState(document, pages), error = null) }
+                }
+            } catch (error: CancellationException) {
+                throw error
             } catch (error: Exception) {
-                _state.update { it.copy(error = "Could not open detail: ${error.message}") }
+                if (_state.value.unlocked) {
+                    _state.update { it.copy(error = "Could not open detail: ${error.message}") }
+                }
             }
         }
     }
@@ -508,8 +545,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun readPage(page: PageEntity): ByteArray = pageStore.read(page)
     fun newCameraFile(): File = pageStore.newCameraFile()
+    fun deleteCameraFile(file: File) = pageStore.deleteCameraFile(file)
     fun createShareFile(page: PageEntity): File = pageStore.createShareFile(page)
-    fun deleteShareFile(file: File) { file.delete() }
+    fun deleteShareFile(file: File) = pageStore.deleteShareFile(file)
 
     fun searchDocuments(query: String) {
         _state.update { it.copy(searchQuery = query) }
@@ -629,11 +667,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         vaultJob?.cancel()
+        detailJob?.cancel()
         captureJob?.cancel()
         searchJob?.cancel()
         aiAnswerJob?.cancel()
         statusJob?.cancel()
         deleteJob?.cancel()
+        pageStore.cleanupTemporaryFiles()
         runCatching { ocrEngine.close() }
         runCatching { embeddingEngine.close() }
         runCatching { nanoEngine.close() }

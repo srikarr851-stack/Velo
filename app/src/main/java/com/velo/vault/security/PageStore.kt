@@ -6,6 +6,7 @@ import com.velo.vault.data.PageEntity
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Page bytes are encrypted at rest. Plaintext exists only in a short-lived cache file. */
 class PageStore(context: Context, private val secureStore: SecureStore) {
@@ -14,6 +15,7 @@ class PageStore(context: Context, private val secureStore: SecureStore) {
     private val shareDirectory = File(appContext.cacheDir, "share").apply { mkdirs() }
     private val cameraDirectory = File(appContext.cacheDir, "camera").apply { mkdirs() }
     private val trashDirectory = File(appContext.filesDir, "trash").apply { mkdirs() }
+    private val temporaryFiles = ConcurrentHashMap.newKeySet<File>()
 
     private fun encryptedFile(storedName: String): File {
         if (storedName.isBlank() || storedName != File(storedName).name ||
@@ -95,17 +97,40 @@ class PageStore(context: Context, private val secureStore: SecureStore) {
     /** The caller must revoke/close the share and this file is removed after a short grace period. */
     fun createShareFile(page: PageEntity): File {
         val output = File(shareDirectory, "${page.id}-${page.pageIndex}.${if (page.mimeType == "application/pdf") "pdf" else "jpg"}")
-        output.writeBytes(read(page))
-        return output
+        val plain = read(page)
+        try {
+            output.writeBytes(plain)
+            temporaryFiles += output
+            return output
+        } catch (error: Throwable) {
+            output.delete()
+            temporaryFiles -= output
+            throw error
+        } finally {
+            plain.fill(0)
+        }
     }
 
     fun newCameraFile(): File {
         val output = File(cameraDirectory, "capture-${System.currentTimeMillis()}-${UUID.randomUUID()}.jpg")
         output.parentFile.mkdirs()
+        temporaryFiles += output
         return output
     }
 
-    fun deleteCameraFile(file: File) {
+    fun deleteShareFile(file: File) = deleteTemporaryFile(file)
+
+    fun deleteCameraFile(file: File) = deleteTemporaryFile(file)
+
+    /** Called when locking or destroying the vault so no plaintext share/camera file survives. */
+    fun cleanupTemporaryFiles() {
+        temporaryFiles.forEach { file ->
+            if (temporaryFiles.remove(file)) file.delete()
+        }
+    }
+
+    private fun deleteTemporaryFile(file: File) {
         file.delete()
+        temporaryFiles.remove(file)
     }
 }
