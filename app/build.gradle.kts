@@ -22,7 +22,7 @@ android {
     }
 
     signingConfigs {
-        create("debug") {
+        named("debug") {
             // Debug-only key, committed so repeated debug installs retain the vault.
             storeFile = file("debug-keystore.p12")
             storePassword = "velo-debug"
