@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -221,7 +222,7 @@ fun PageThumbnail(page: PageEntity?, viewModel: AppViewModel, modifier: Modifier
     ) {
         if (bitmap != null) {
             androidx.compose.foundation.Image(
-                bitmap = bitmap!!,
+                bitmap = bitmap!!.asImageBitmap(),
                 contentDescription = "Document page thumbnail",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth()

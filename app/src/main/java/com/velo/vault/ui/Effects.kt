@@ -26,15 +26,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.layout.matchParentSize
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.awaitPointerEventScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -78,7 +76,7 @@ class LiquidShaderView(context: Context, private val edge: Boolean = false) : Vi
     private var time = 0f
     private var progress = 0.5f
 
-    private val frameCallback = Choreographer.FrameCallback { frameTime ->
+    private val frameCallback: Choreographer.FrameCallback = Choreographer.FrameCallback { frameTime ->
         if (!wantedActive || !isAttachedToWindow || windowVisibility != VISIBLE) {
             running = false
             return@FrameCallback
@@ -102,7 +100,9 @@ class LiquidShaderView(context: Context, private val edge: Boolean = false) : Vi
         setOnTouchListener { _, _ -> false }
         if (Build.VERSION.SDK_INT >= 33) {
             try {
-                runtimeShader = RuntimeShader(LIQUID_AGSL).also { shaderPaint.shader = it }
+                val shader = RuntimeShader(LIQUID_AGSL)
+                shaderPaint.shader = shader
+                runtimeShader = shader
             } catch (_: Throwable) {
                 runtimeShader = null
             }
