@@ -85,8 +85,8 @@ fun HomeScreen(
     }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.externalActivityClosed()
-        // Always deliver the result so a picker failure/cancellation cannot disappear on Home.
-        viewModel.beginCapture(uris)
+        if (uris.isEmpty()) viewModel.importCancelled()
+        else viewModel.beginCapture(uris)
     }
     val cameraLauncher = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         viewModel.externalActivityClosed()

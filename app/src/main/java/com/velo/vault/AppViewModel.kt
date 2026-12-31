@@ -451,6 +451,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun importCancelled() {
+        captureJob?.cancel()
+        _state.update {
+            it.copy(captureLoading = false, captureError = null, captureProgress = 0f)
+        }
+    }
+
     private fun resolveMimeType(uri: Uri): String {
         val resolverType = app.contentResolver.getType(uri)
         val pathType = DocumentFormats.fromExtension(uri.path)
