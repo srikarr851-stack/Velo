@@ -2,7 +2,6 @@ package com.velo.vault.data
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
-import androidx.room.Fts4
 import androidx.room.PrimaryKey
 
 /** The category is stored as a stable string so old vaults remain readable. */
@@ -64,11 +63,13 @@ data class PageEntity(
     @ColumnInfo(name = "mime_type") val mimeType: String = "image/jpeg"
 )
 
-/** A standalone FTS4 table is kept in sync explicitly by VaultRepository. */
-@Fts4(notIndexed = ["document_id"])
-@Entity(tableName = "document_fts")
-data class DocumentFts(
-    @ColumnInfo(name = "document_id") val documentId: String,
+/**
+ * A derived keyword index stored as an ordinary encrypted table. Unlike FTS4, this does not
+ * require a device-specific virtual-table module; HybridRanker performs the actual token match.
+ */
+@Entity(tableName = "document_search")
+data class DocumentSearch(
+    @PrimaryKey @ColumnInfo(name = "document_id") val documentId: String,
     val title: String,
     @ColumnInfo(name = "full_text") val fullText: String
 )

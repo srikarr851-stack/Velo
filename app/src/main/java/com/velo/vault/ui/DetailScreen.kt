@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.velo.vault.AppViewModel
 import com.velo.vault.data.DateAmountParser
 import com.velo.vault.data.DocumentCategory
+import com.velo.vault.data.DocumentFormats
 import com.velo.vault.data.PageEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -270,6 +271,10 @@ private fun PageZoom(viewModel: AppViewModel, page: PageEntity?) {
     var scale by remember(page.id) { mutableFloatStateOf(1f) }
     var offset by remember(page.id) { mutableStateOf(Offset.Zero) }
     LaunchedEffect(page.id) {
+        if (!DocumentFormats.isImage(page.mimeType)) {
+            bitmap = null
+            return@LaunchedEffect
+        }
         bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = viewModel.readPage(page)
@@ -287,7 +292,25 @@ private fun PageZoom(viewModel: AppViewModel, page: PageEntity?) {
     }
     Column {
         Box(Modifier.fillMaxWidth().height(360.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp))) {
-            if (bitmap != null) {
+            if (!DocumentFormats.isImage(page.mimeType)) {
+                Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        "${DocumentFormats.label(page.mimeType)} file",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = VeloText
+                    )
+                    Text(
+                        "The original file is encrypted on this phone. Use Share page to open it.",
+                        Modifier.padding(top = 10.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = VeloMuted
+                    )
+                }
+            } else if (bitmap != null) {
                 androidx.compose.foundation.Image(
                     bitmap = bitmap!!,
                     contentDescription = "Zoomable document page; pinch to zoom",
@@ -312,7 +335,7 @@ private fun PageZoom(viewModel: AppViewModel, page: PageEntity?) {
 private fun shareFile(context: android.content.Context, file: File) {
     val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val intent = Intent(Intent.ACTION_SEND).apply {
-        type = if (file.name.endsWith(".pdf", ignoreCase = true)) "application/pdf" else "image/jpeg"
+        type = DocumentFormats.mimeForFileName(file.name)
         putExtra(Intent.EXTRA_STREAM, uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

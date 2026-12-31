@@ -85,7 +85,8 @@ fun HomeScreen(
     }
     val importLauncher = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.externalActivityClosed()
-        if (uris.isNotEmpty()) viewModel.beginCapture(uris)
+        // Always deliver the result so a picker failure/cancellation cannot disappear on Home.
+        viewModel.beginCapture(uris)
     }
     val cameraLauncher = androidx.activity.compose.rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         viewModel.externalActivityClosed()
@@ -117,7 +118,13 @@ fun HomeScreen(
 
     fun importFiles() {
         viewModel.externalActivityOpened()
-        importLauncher.launch(arrayOf("image/*"))
+        try {
+            // SAF lets the user choose PDFs, text, images, and other documents without broad storage permission.
+            importLauncher.launch(arrayOf("*/*"))
+        } catch (error: Exception) {
+            viewModel.externalActivityClosed()
+            viewModel.reportImportError(error.message ?: "The system file picker could not be opened.")
+        }
     }
 
     fun camera() {
@@ -171,7 +178,7 @@ fun HomeScreen(
                 item {
                     VeloEmptyState(
                         "Your vault is ready.",
-                        "Scan a receipt or import a photo. Velo will read it on this phone and make it findable by meaning.",
+                        "Scan a receipt or import images, PDFs, text, or other files. Velo keeps them private on this phone.",
                         action = {
                             VeloButton("Scan or import", onClick = ::importFiles, modifier = Modifier.padding(top = 20.dp), accent = true)
                         }

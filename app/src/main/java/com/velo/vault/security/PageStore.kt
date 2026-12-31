@@ -2,6 +2,7 @@ package com.velo.vault.security
 
 import android.content.Context
 import android.net.Uri
+import com.velo.vault.data.DocumentFormats
 import com.velo.vault.data.PageEntity
 import java.io.File
 import java.io.InputStream
@@ -37,7 +38,6 @@ class PageStore(context: Context, private val secureStore: SecureStore) {
         val encrypted = File(pageDirectory, storedName)
         try {
             plaintext.outputStream().use { output -> input.copyTo(output) }
-            input.close()
             secureStore.encryptFile(plaintext, encrypted)
             return PageEntity(
                 id = id,
@@ -46,6 +46,10 @@ class PageStore(context: Context, private val secureStore: SecureStore) {
                 storedName = storedName,
                 mimeType = mimeType
             )
+        } catch (error: Throwable) {
+            // Do not leave a partial encrypted page behind after a failed import.
+            encrypted.delete()
+            throw error
         } finally {
             plaintext.delete()
             input.close()
@@ -96,7 +100,8 @@ class PageStore(context: Context, private val secureStore: SecureStore) {
 
     /** The caller must revoke/close the share and this file is removed after a short grace period. */
     fun createShareFile(page: PageEntity): File {
-        val output = File(shareDirectory, "${page.id}-${page.pageIndex}.${if (page.mimeType == "application/pdf") "pdf" else "jpg"}")
+        val extension = DocumentFormats.extensionFor(page.mimeType)
+        val output = File(shareDirectory, "${page.id}-${page.pageIndex}.$extension")
         val plain = read(page)
         try {
             output.writeBytes(plain)

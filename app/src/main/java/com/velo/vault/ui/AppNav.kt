@@ -83,9 +83,13 @@ private fun MainRoutes(viewModel: AppViewModel, unlocked: Boolean) {
         }
     }
 
-    LaunchedEffect(state.capture) {
-        if (state.capture != null) route = AppRoute.Capture
-        else if (route is AppRoute.Capture) route = AppRoute.Home
+    LaunchedEffect(state.capture, state.captureLoading, state.captureError) {
+        // A failed import has no draft, but its error still belongs on the capture screen.
+        if (state.capture != null || state.captureLoading || state.captureError != null) {
+            route = AppRoute.Capture
+        } else if (route is AppRoute.Capture) {
+            route = AppRoute.Home
+        }
     }
     LaunchedEffect(unlocked) {
         if (!unlocked && state.capture == null) route = AppRoute.Home

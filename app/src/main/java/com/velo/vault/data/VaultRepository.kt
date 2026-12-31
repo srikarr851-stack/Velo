@@ -20,15 +20,20 @@ data class DeletedVaultItem(
 class VaultRepository(context: Context, private val secureStore: SecureStore, private val pageStore: PageStore) {
     private val appContext = context.applicationContext
     private var databaseRef: VeloDatabase? = null
-    private val database: VeloDatabase by lazy {
-        System.loadLibrary("sqlcipher")
-        val passphrase = secureStore.databasePassphrase()
-        val created = Room.databaseBuilder(appContext, VeloDatabase::class.java, "velo-vault.db")
-            .openHelperFactory(SupportOpenHelperFactory(passphrase))
-            .build()
-        databaseRef = created
-        created
-    }
+    private val databaseLock = Any()
+    private val database: VeloDatabase
+        get() = synchronized(databaseLock) {
+            // Building Room is lazy; actual database work remains on the repository's IO executors.
+            databaseRef?.let { return@synchronized it }
+            System.loadLibrary("sqlcipher")
+            val passphrase = secureStore.databasePassphrase()
+            val created = Room.databaseBuilder(appContext, VeloDatabase::class.java, "velo-vault.db")
+                .openHelperFactory(SupportOpenHelperFactory(passphrase))
+                .addMigrations(VeloDatabase.MIGRATION_1_2)
+                .build()
+            databaseRef = created
+            created
+        }
 
     private val dao: VaultDao get() = database.vaultDao()
 
@@ -42,15 +47,15 @@ class VaultRepository(context: Context, private val secureStore: SecureStore, pr
                 dao.insertDocument(document)
                 dao.insertChunks(chunks)
                 dao.insertPages(pages)
-                dao.insertFts(DocumentFts(document.id, document.title, document.fullText))
+                dao.insertSearch(DocumentSearch(document.id, document.title, document.fullText))
             }
         }
 
     suspend fun update(document: DocumentEntity) = withContext(Dispatchers.IO) {
         database.runInTransaction {
             dao.updateDocument(document)
-            dao.deleteFts(document.id)
-            dao.insertFts(DocumentFts(document.id, document.title, document.fullText))
+            dao.deleteSearch(document.id)
+            dao.insertSearch(DocumentSearch(document.id, document.title, document.fullText))
         }
     }
 
@@ -66,7 +71,7 @@ class VaultRepository(context: Context, private val secureStore: SecureStore, pr
         val chunks = dao.chunksForDocument(id)
         val pages = dao.pagesForDocument(id)
         database.runInTransaction {
-            dao.deleteFts(id)
+            dao.deleteSearch(id)
             dao.deleteChunks(id)
             dao.deletePages(id)
             dao.deleteDocument(id)
@@ -80,7 +85,7 @@ class VaultRepository(context: Context, private val secureStore: SecureStore, pr
             dao.insertDocument(item.document)
             dao.insertChunks(item.chunks)
             dao.insertPages(item.pages)
-            dao.insertFts(DocumentFts(item.document.id, item.document.title, item.document.fullText))
+            dao.insertSearch(DocumentSearch(item.document.id, item.document.title, item.document.fullText))
         }
         item.pages.forEach(pageStore::restore)
     }
@@ -89,11 +94,13 @@ class VaultRepository(context: Context, private val secureStore: SecureStore, pr
         pageStore.permanentlyDeleteTrashed(item.pages)
     }
 
-    suspend fun ftsDocumentIds(query: String): List<String> = withContext(Dispatchers.IO) {
-        val tokens = HybridRanker.tokenize(query).toList()
+    suspend fun keywordDocumentIds(query: String): List<String> = withContext(Dispatchers.IO) {
+        val tokens = HybridRanker.tokenize(query)
         if (tokens.isEmpty()) return@withContext emptyList()
-        val match = tokens.joinToString(" AND ") { token -> "\"${token.replace("\"", "\"\"")}\"" }
-        dao.ftsDocumentIds(match)
+        dao.searchEntries().filter { entry ->
+            val indexedTokens = HybridRanker.tokenize(entry.title + " " + entry.fullText)
+            tokens.all { it in indexedTokens }
+        }.map { it.documentId }
     }
 
     suspend fun exportPayload(): BackupPayload = withContext(Dispatchers.IO) {
@@ -122,7 +129,7 @@ class VaultRepository(context: Context, private val secureStore: SecureStore, pr
                 )
             }
             database.runInTransaction {
-                dao.clearFts()
+                dao.clearSearch()
                 dao.clearPages()
                 dao.clearChunks()
                 dao.clearDocuments()
@@ -130,7 +137,7 @@ class VaultRepository(context: Context, private val secureStore: SecureStore, pr
                 if (payload.chunks.isNotEmpty()) dao.insertChunks(payload.chunks)
                 if (staged.isNotEmpty()) dao.insertPages(staged)
                 payload.documents.forEach { document ->
-                    dao.insertFts(DocumentFts(document.id, document.title, document.fullText))
+                    dao.insertSearch(DocumentSearch(document.id, document.title, document.fullText))
                 }
             }
             oldPages.forEach(pageStore::delete)
@@ -141,7 +148,13 @@ class VaultRepository(context: Context, private val secureStore: SecureStore, pr
     }
 
     fun close() {
-        databaseRef?.close()
-        databaseRef = null
+        synchronized(databaseLock) {
+            try {
+                databaseRef?.close()
+            } finally {
+                // A later unlock must build a fresh helper instead of reusing a closed Room instance.
+                databaseRef = null
+            }
+        }
     }
 }

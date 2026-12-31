@@ -47,10 +47,34 @@ fun CaptureReviewScreen(viewModel: AppViewModel, onBack: () -> Unit) {
         }
         if (uiState.captureLoading && draft == null) {
             CaptureLoading(uiState.captureProgress, uiState.captureError)
+        } else if (draft == null && uiState.captureError != null) {
+            Column(
+                Modifier.fillMaxSize().padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    "Import couldn't be completed",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = VeloRose
+                )
+                Text(
+                    uiState.captureError.orEmpty(),
+                    Modifier.padding(top = 12.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = VeloText
+                )
+                VeloButton(
+                    "Back to Home",
+                    onClick = { viewModel.cancelCapture(); onBack() },
+                    modifier = Modifier.padding(top = 22.dp),
+                    accent = true
+                )
+            }
         } else if (draft == null) {
             VeloEmptyState(
                 "No capture to review",
-                uiState.captureError ?: "Choose Scan, Import, or System camera from the Home (+) menu."
+                "Choose Scan, Import, or System camera from the Home (+) menu."
             )
         } else {
             CaptureForm(viewModel, draft, uiState.captureError, onBack)
@@ -143,7 +167,7 @@ private fun CaptureForm(
         item {
             Text("Recognized text", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp))
             if (draft.recognizedLines.isEmpty()) {
-                Text("No text was recognized. You can still save the page and add a title.", color = VeloMuted, style = MaterialTheme.typography.bodyMedium)
+                Text("No text was recognized. You can still save the file and add a title.", color = VeloMuted, style = MaterialTheme.typography.bodyMedium)
             } else {
                 draft.recognizedLines.forEach { line ->
                     MatchHighlight(line, Modifier.padding(top = 8.dp).fillMaxWidth())

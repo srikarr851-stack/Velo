@@ -2,6 +2,7 @@ package com.velo.vault
 
 import android.app.Application
 import android.net.Uri
+import android.util.Log
 import androidx.biometric.BiometricManager
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -13,6 +14,7 @@ import com.velo.vault.data.DateAmountParser
 import com.velo.vault.data.DeletedVaultItem
 import com.velo.vault.data.DocumentCategory
 import com.velo.vault.data.DocumentEntity
+import com.velo.vault.data.DocumentFormats
 import com.velo.vault.data.PageEntity
 import com.velo.vault.data.ScannerUiState
 import com.velo.vault.data.SearchHit
@@ -181,6 +183,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         searchJob?.cancel()
         aiAnswerJob?.cancel()
         statusJob?.cancel()
+        deleteJob?.cancel()
+        // Do not retain an open SQLCipher connection while the vault is locked.
+        runCatching { repository.close() }
         lastDeleted = null
         pageStore.cleanupTemporaryFiles()
         _state.update {
@@ -233,10 +238,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 throw error
             } catch (error: Throwable) {
                 if (_state.value.unlocked) {
+                    Log.e("VeloVault", "Could not open the encrypted vault", error)
                     _state.update {
                         it.copy(
                             loading = false,
-                            error = "The encrypted vault could not be opened: ${error.message ?: error.javaClass.simpleName}"
+                            error = vaultErrorMessage(error)
                         )
                     }
                 }
@@ -244,10 +250,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun vaultErrorMessage(error: Throwable): String {
+        val causes = generateSequence(error) { it.cause }.take(4).toList()
+        val detail = causes.joinToString(" · ") { cause ->
+            listOfNotNull(
+                cause.javaClass.simpleName,
+                cause.message?.takeIf { it.isNotBlank() }
+            ).distinct().joinToString(": ")
+        }.ifBlank { "unknown database error" }
+        return "The encrypted vault could not be opened: $detail. Your existing files were not deleted."
+    }
+
     fun retryVault() {
         _state.update { it.copy(loading = true, error = null) }
         vaultJob?.cancel()
         vaultJob = null
+        runCatching { repository.close() }
         loadVault()
     }
 
@@ -318,7 +336,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun beginCapture(uris: List<Uri>, cleanupFiles: List<File> = emptyList()) {
         if (uris.isEmpty()) {
-            _state.update { it.copy(captureError = "Choose at least one page.") }
+            reportImportError("Choose at least one page.")
             return
         }
         captureJob?.cancel()
@@ -337,50 +355,129 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             try {
-            uris.forEachIndexed { index, uri ->
-                try {
-                    val mime = app.contentResolver.getType(uri) ?: "image/jpeg"
-                    savedPages += pageStore.saveFromUri(id, index, uri, mime)
+                uris.forEachIndexed { index, uri ->
                     try {
-                        val result = ocrEngine.recognize(uri)
-                        recognizedLines += result.lines
-                        if (result.text.isNotBlank() && result.lines.isEmpty()) recognizedLines += result.text
+                        val mime = resolveMimeType(uri)
+                        savedPages += pageStore.saveFromUri(id, index, uri, mime)
+                        when {
+                            DocumentFormats.isImage(mime) -> {
+                                try {
+                                    val result = ocrEngine.recognize(uri)
+                                    recognizedLines += result.lines
+                                    if (result.text.isNotBlank() && result.lines.isEmpty()) recognizedLines += result.text
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    warnings += "Page ${index + 1} could not be read by OCR; its image is still saved."
+                                }
+                            }
+                            DocumentFormats.isText(mime) -> {
+                                try {
+                                    recognizedLines += readText(uri)
+                                        .lines()
+                                        .map { it.trim() }
+                                        .filter { it.isNotBlank() }
+                                } catch (error: CancellationException) {
+                                    throw error
+                                } catch (_: Exception) {
+                                    warnings += "Page ${index + 1} was saved, but its text could not be read."
+                                }
+                            }
+                            // PDFs and other attachments are preserved; preview/sharing does not require OCR.
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
                     } catch (error: Exception) {
-                        warnings += "Page ${index + 1} could not be read by OCR; you can still review and edit its image."
+                        warnings += "Page ${index + 1} could not be imported: ${error.message ?: "unknown error"}"
                     }
-                } catch (error: Exception) {
-                    warnings += "Page ${index + 1} could not be imported: ${error.message ?: "unknown error"}"
+                    _state.update { it.copy(captureProgress = (index + 1).toFloat() / uris.size) }
                 }
-                _state.update { it.copy(captureProgress = (index + 1).toFloat() / uris.size) }
-            }
-            if (savedPages.isEmpty()) {
+                if (savedPages.isEmpty()) {
+                    _state.update {
+                        it.copy(
+                            captureLoading = false,
+                            captureError = warnings.joinToString(" ").ifBlank { "No files could be imported." },
+                            captureProgress = 0f
+                        )
+                    }
+                    return@launch
+                }
+                val fullText = recognizedLines.distinct().joinToString("\n")
+                val parsed = DateAmountParser.parseFields(fullText)
+                val draft = CaptureDraft(
+                    id = id,
+                    title = recognizedLines.firstOrNull()?.take(80).orEmpty(),
+                    category = DocumentCategory.OTHER.label,
+                    merchant = parsed.merchant,
+                    amount = parsed.amount,
+                    purchaseDate = parsed.purchaseDate,
+                    expiryDate = parsed.expiryDate,
+                    expiryEstimated = parsed.expiryEstimated,
+                    fullText = fullText,
+                    recognizedLines = recognizedLines.distinct(),
+                    pages = savedPages,
+                    warning = warnings.takeIf { it.isNotEmpty() }?.joinToString(" ")
+                )
                 _state.update {
-                    it.copy(captureLoading = false, captureError = warnings.joinToString(" "))
+                    it.copy(capture = draft, captureLoading = false, captureProgress = 1f)
                 }
-                return@launch
-            }
-            val fullText = recognizedLines.distinct().joinToString("\n")
-            val parsed = DateAmountParser.parseFields(fullText)
-            val draft = CaptureDraft(
-                id = id,
-                title = recognizedLines.firstOrNull()?.take(80).orEmpty(),
-                category = DocumentCategory.OTHER.label,
-                merchant = parsed.merchant,
-                amount = parsed.amount,
-                purchaseDate = parsed.purchaseDate,
-                expiryDate = parsed.expiryDate,
-                expiryEstimated = parsed.expiryEstimated,
-                fullText = fullText,
-                recognizedLines = recognizedLines.distinct(),
-                pages = savedPages,
-                warning = warnings.takeIf { it.isNotEmpty() }?.joinToString(" ")
-            )
-            _state.update {
-                it.copy(capture = draft, captureLoading = false, captureProgress = 1f)
-            }
+            } catch (error: CancellationException) {
+                savedPages.forEach(pageStore::delete)
+                throw error
+            } catch (error: Exception) {
+                savedPages.forEach(pageStore::delete)
+                _state.update {
+                    it.copy(
+                        capture = null,
+                        captureLoading = false,
+                        captureError = "Could not import files: ${error.message ?: "unknown error"}",
+                        captureProgress = 0f
+                    )
+                }
             } finally {
                 cleanupFiles.forEach(pageStore::deleteCameraFile)
             }
+        }
+    }
+
+    fun reportImportError(message: String) {
+        captureJob?.cancel()
+        _state.update {
+            it.copy(
+                captureLoading = false,
+                captureError = message.ifBlank { "The selected files could not be imported." },
+                captureProgress = 0f
+            )
+        }
+    }
+
+    private fun resolveMimeType(uri: Uri): String {
+        val resolverType = app.contentResolver.getType(uri)
+        val pathType = DocumentFormats.fromExtension(uri.path)
+        return DocumentFormats.normalize(
+            if (resolverType.isNullOrBlank() || resolverType.equals("application/octet-stream", true)) {
+                pathType
+            } else {
+                resolverType
+            }
+        )
+    }
+
+    private fun readText(uri: Uri): String {
+        val input = app.contentResolver.openInputStream(uri)
+            ?: throw IllegalArgumentException("The selected text file could not be opened")
+        return input.bufferedReader().use { reader ->
+            val text = StringBuilder()
+            val buffer = CharArray(8192)
+            while (true) {
+                val count = reader.read(buffer)
+                if (count < 0) break
+                if (text.length + count > 2_000_000) {
+                    throw IllegalArgumentException("Text files must be smaller than 2 MB")
+                }
+                text.append(buffer, 0, count)
+            }
+            text.toString()
         }
     }
 
@@ -561,7 +658,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             _state.update { it.copy(searchLoading = true, error = null) }
             try {
                 val snapshot = repository.snapshot()
-                val ftsMatches = repository.ftsDocumentIds(query).toSet()
+                val keywordMatches = repository.keywordDocumentIds(query).toSet()
                 val queryEmbedding = try {
                     embeddingEngine.embed(query)
                 } catch (_: Exception) {
@@ -572,7 +669,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     documents = snapshot.first,
                     chunks = snapshot.second,
                     queryEmbedding = queryEmbedding,
-                    ftsMatches = ftsMatches
+                    ftsMatches = keywordMatches
                 ).map { candidate ->
                     SearchHit(
                         document = candidate.document,

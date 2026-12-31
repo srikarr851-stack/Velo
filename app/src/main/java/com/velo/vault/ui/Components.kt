@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import com.velo.vault.AppViewModel
 import com.velo.vault.data.DocumentCategory
 import com.velo.vault.data.DocumentEntity
+import com.velo.vault.data.DocumentFormats
 import com.velo.vault.data.PageEntity
 import com.velo.vault.data.DateAmountParser
 import kotlinx.coroutines.Dispatchers
@@ -208,7 +209,10 @@ fun VeloTextField(
 fun PageThumbnail(page: PageEntity?, viewModel: AppViewModel, modifier: Modifier = Modifier) {
     var bitmap by remember(page?.id) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(page?.id) {
-        if (page == null) return@LaunchedEffect
+        if (page == null || !DocumentFormats.isImage(page.mimeType)) {
+            bitmap = null
+            return@LaunchedEffect
+        }
         bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val bytes = viewModel.readPage(page)
@@ -230,6 +234,12 @@ fun PageThumbnail(page: PageEntity?, viewModel: AppViewModel, modifier: Modifier
                 contentDescription = "Document page thumbnail",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth()
+            )
+        } else if (page != null && !DocumentFormats.isImage(page.mimeType)) {
+            Text(
+                DocumentFormats.label(page.mimeType),
+                color = VeloMuted,
+                style = MaterialTheme.typography.labelLarge
             )
         } else {
             VeilLogo(sizeDp = 42)

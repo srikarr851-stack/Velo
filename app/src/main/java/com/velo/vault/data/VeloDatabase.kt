@@ -7,14 +7,38 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [DocumentEntity::class, ChunkEntity::class, PageEntity::class, DocumentFts::class],
-    version = 1,
+    entities = [DocumentEntity::class, ChunkEntity::class, PageEntity::class, DocumentSearch::class],
+    version = 2,
     exportSchema = false
 )
 abstract class VeloDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
+
+    companion object {
+        /**
+         * Version 1 used a standalone FTS4 virtual table. Keep that old derived index untouched,
+         * but build the replacement from the authoritative documents table. This also works when
+         * the old FTS module is unavailable: ordinary table reads and writes do not need it.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `document_search` " +
+                        "(`document_id` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`full_text` TEXT NOT NULL, PRIMARY KEY(`document_id`))"
+                )
+                database.execSQL(
+                    "INSERT OR REPLACE INTO `document_search` " +
+                        "(`document_id`, `title`, `full_text`) " +
+                        "SELECT `id`, `title`, `fullText` FROM `documents`"
+                )
+            }
+        }
+    }
 }
 
 @Dao
@@ -77,14 +101,14 @@ interface VaultDao {
     fun clearPages()
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    fun insertFts(entry: DocumentFts)
+    fun insertSearch(entry: DocumentSearch)
 
-    @Query("DELETE FROM document_fts WHERE document_id = :documentId")
-    fun deleteFts(documentId: String)
+    @Query("DELETE FROM document_search WHERE document_id = :documentId")
+    fun deleteSearch(documentId: String)
 
-    @Query("DELETE FROM document_fts")
-    fun clearFts()
+    @Query("DELETE FROM document_search")
+    fun clearSearch()
 
-    @Query("SELECT document_id FROM document_fts WHERE document_fts MATCH :query")
-    fun ftsDocumentIds(query: String): List<String>
+    @Query("SELECT * FROM document_search")
+    fun searchEntries(): List<DocumentSearch>
 }
